@@ -1,4 +1,4 @@
-name: ASTIT DURAK FARM v0.3.1
+name: ASTIT DURAK FARM APK
 
 on:
   workflow_dispatch:
@@ -24,8 +24,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Create Android project
-        shell: bash
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create project
         run: |
           mkdir -p app/src/main/java/com/astit/durakfarm
 
@@ -38,6 +40,7 @@ jobs:
               }
           }
           dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
                   google()
                   mavenCentral()
@@ -53,6 +56,11 @@ jobs:
           }
           EOF
 
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
           cat > app/build.gradle <<'EOF'
           plugins {
               id 'com.android.application'
@@ -66,22 +74,18 @@ jobs:
                   applicationId 'com.astit.durakfarm'
                   minSdk 26
                   targetSdk 35
-                  versionCode 4
-                  versionName '0.3.1'
+                  versionCode 1
+                  versionName '1.0'
               }
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
-
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="ASTIT DURAK FARM">
-
+                  android:label="ASTIT DURAK FARM"
+                  android:allowBackup="false">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -90,11 +94,6 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
-
-                  <service
-                      android:name=".CaptureService"
-                      android:exported="false"
-                      android:foregroundServiceType="mediaProjection"/>
               </application>
           </manifest>
           EOF
@@ -102,16 +101,16 @@ jobs:
           cat > app/src/main/java/com/astit/durakfarm/MainActivity.java <<'EOF'
           package com.astit.durakfarm;
 
-          import android.app.*;
-          import android.content.*;
-          import android.media.projection.*;
-          import android.os.*;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.view.Gravity;
           import android.widget.*;
 
           public class MainActivity extends Activity {
 
-              private static final int REQUEST_CAPTURE = 100;
-              private TextView status;
+              TextView status;
+              boolean running = false;
 
               @Override
               public void onCreate(Bundle b) {
@@ -119,15 +118,18 @@ jobs:
 
                   LinearLayout layout = new LinearLayout(this);
                   layout.setOrientation(1);
-                  layout.setPadding(25, 45, 25, 25);
+                  layout.setPadding(25, 40, 25, 25);
+                  layout.setBackgroundColor(Color.rgb(25,25,25));
 
                   TextView title = new TextView(this);
-                  title.setText("ASTIT DURAK FARM v0.3.1");
-                  title.setTextSize(25);
+                  title.setText("ASTIT DURAK FARM");
+                  title.setTextSize(28);
+                  title.setTextColor(Color.WHITE);
 
                   status = new TextView(this);
+                  status.setText("Мониторинг не подключён");
                   status.setTextSize(18);
-                  status.setText("Баланс: ожидает распознавания\nПрибыль: 0\nСтатус: готов");
+                  status.setTextColor(Color.LTGRAY);
 
                   Button start = new Button(this);
                   start.setText("START");
@@ -136,18 +138,13 @@ jobs:
                   stop.setText("STOP");
 
                   start.setOnClickListener(v -> {
-                      MediaProjectionManager manager =
-                          (MediaProjectionManager) getSystemService(
-                              Context.MEDIA_PROJECTION_SERVICE);
-
-                      startActivityForResult(
-                          manager.createScreenCaptureIntent(),
-                          REQUEST_CAPTURE);
+                      running = true;
+                      status.setText("Статус: запущен");
                   });
 
                   stop.setOnClickListener(v -> {
-                      stopService(new Intent(this, CaptureService.class));
-                      status.setText("Захват остановлен");
+                      running = false;
+                      status.setText("Статус: остановлен");
                   });
 
                   layout.addView(title);
@@ -157,39 +154,15 @@ jobs:
 
                   setContentView(layout);
               }
-
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-
-                  if (requestCode == REQUEST_CAPTURE) {
-                      if (resultCode == RESULT_OK && data != null) {
-                          Intent service = new Intent(this, CaptureService.class);
-                          service.putExtra("resultCode", resultCode);
-                          service.putExtra("data", data);
-
-                          if (Build.VERSION.SDK_INT >= 26) {
-                              startForegroundService(service);
-                          } else {
-                              startService(service);
-                          }
-
-                          status.setText("Захват экрана активен\nРаспознавание баланса: ожидает подключения");
-                      } else {
-                          status.setText("Разрешение не предоставлено");
-                      }
-                  }
-              }
           }
           EOF
 
-          cat > app/src/main/java/com/astit/durakfarm/CaptureService.java <<'EOF'
-          package com.astit.durakfarm;
+      - name: Build APK
+        run: gradle assembleDebug
 
-          import android.app.*;
-          import android.content.*;
-          import android.content.pm.ServiceInfo;
-          import android.graphics.PixelFormat;
-          import android.hardware.display.*;
-          import android.media.*;
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTIT-DURAK-FARM-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
          
