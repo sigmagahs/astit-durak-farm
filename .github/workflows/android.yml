@@ -1,4 +1,4 @@
-name: Build ASTIT DURAK FARM APK
+name: Build ASTIT DURAK FARM v0.3
 
 on:
   workflow_dispatch:
@@ -62,17 +62,22 @@ jobs:
                   applicationId 'com.astit.durakfarm'
                   minSdk 26
                   targetSdk 35
-                  versionCode 1
-                  versionName '0.2'
+                  versionCode 3
+                  versionName '0.3'
               }
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:label="ASTIT DURAK FARM">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -81,6 +86,11 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
+
+                  <service
+                      android:name=".CaptureService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaProjection"/>
               </application>
           </manifest>
           EOF
@@ -88,48 +98,151 @@ jobs:
           cat > app/src/main/java/com/astit/durakfarm/MainActivity.java <<'EOF'
           package com.astit.durakfarm;
 
-          import android.app.Activity;
-          import android.os.Bundle;
+          import android.app.*;
+          import android.content.*;
+          import android.media.projection.*;
+          import android.os.*;
           import android.widget.*;
 
           public class MainActivity extends Activity {
+
+              private static final int REQUEST_CAPTURE = 100;
+              private TextView status;
+
+              @Override
               public void onCreate(Bundle b) {
                   super.onCreate(b);
 
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(1);
-                  l.setPadding(30, 50, 30, 30);
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(1);
+                  layout.setPadding(25, 45, 25, 25);
 
                   TextView title = new TextView(this);
-                  title.setText("ASTIT DURAK FARM v0.2");
+                  title.setText("ASTIT DURAK FARM v0.3");
                   title.setTextSize(25);
 
-                  TextView info = new TextView(this);
-                  info.setText("Баланс: не подключён\nПрибыль: 0\nСтатус: готов");
+                  status = new TextView(this);
+                  status.setTextSize(17);
+                  status.setText("Баланс: ожидает распознавания\nПрибыль: 0\nСтатус: готов");
 
                   Button start = new Button(this);
                   start.setText("START");
-                  start.setOnClickListener(v ->
-                      info.setText("Мониторинг пока не подключён"));
 
                   Button stop = new Button(this);
                   stop.setText("STOP");
 
-                  l.addView(title);
-                  l.addView(info);
-                  l.addView(start);
-                  l.addView(stop);
+                  start.setOnClickListener(v -> {
+                      MediaProjectionManager manager =
+                          (MediaProjectionManager) getSystemService(
+                              Context.MEDIA_PROJECTION_SERVICE);
 
-                  setContentView(l);
+                      startActivityForResult(
+                          manager.createScreenCaptureIntent(),
+                          REQUEST_CAPTURE);
+                  });
+
+                  stop.setOnClickListener(v -> {
+                      stopService(new Intent(this, CaptureService.class));
+                      status.setText("Захват экрана остановлен");
+                  });
+
+                  layout.addView(title);
+                  layout.addView(status);
+                  layout.addView(start);
+                  layout.addView(stop);
+
+                  setContentView(layout);
+              }
+
+              @Override
+              protected void onActivityResult(
+                  int requestCode, int resultCode, Intent data) {
+
+                  super.onActivityResult(requestCode, resultCode, data);
+
+                  if (requestCode == REQUEST_CAPTURE) {
+                      if (resultCode == RESULT_OK && data != null) {
+                          Intent service = new Intent(this, CaptureService.class);
+                          service.putExtra("resultCode", resultCode);
+                          service.putExtra("data", data);
+
+                          if (Build.VERSION.SDK_INT >= 26) {
+                              startForegroundService(service);
+                          } else {
+                              startService(service);
+                          }
+
+                          status.setText(
+                              "Захват экрана активен\nРаспознавание баланса: ожидает подключения");
+                      } else {
+                          status.setText("Разрешение на захват не предоставлено");
+                      }
+                  }
               }
           }
           EOF
 
-      - name: Build APK
-        run: gradle assembleDebug
+          cat > app/src/main/java/com/astit/durakfarm/CaptureService.java <<'EOF'
+          package com.astit.durakfarm;
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ASTIT-DURAK-FARM-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          import android.app.*;
+          import android.content.*;
+          import android.media.*;
+          import android.media.projection.*;
+          import android.os.*;
+          import android.hardware.display.*;
+          import android.util.*;
+
+          public class CaptureService extends Service {
+
+              private MediaProjection projection;
+              private VirtualDisplay display;
+              private ImageReader reader;
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+
+                  NotificationChannel channel = new NotificationChannel(
+                      "capture",
+                      "ASTIT Screen Capture",
+                      NotificationManager.IMPORTANCE_LOW
+                  );
+
+                  getSystemService(NotificationManager.class)
+                      .createNotificationChannel(channel);
+
+                  Notification notification = new Notification.Builder(this, "capture")
+                      .setContentTitle("ASTIT DURAK FARM")
+                      .setContentText("Захват экрана активен")
+                      .setSmallIcon(android.R.drawable.ic_menu_view)
+                      .build();
+
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      startForeground(
+                          1,
+                          notification,
+                          ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                      );
+                  } else {
+                      startForeground(1, notification);
+                  }
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int id) {
+
+                  if (intent == null) {
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+
+                  int resultCode = intent.getIntExtra("resultCode", 0);
+                  Intent data = intent.getParcelableExtra("data");
+
+                  if (data == null) {
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+
+                  MediaProjection
