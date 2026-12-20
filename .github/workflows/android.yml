@@ -3,7 +3,8 @@ name: ASTIT DURAK FARM APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
@@ -25,9 +26,12 @@ jobs:
           gradle-version: '8.9'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --licenses < /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Create project
+      - name: Create Android project
         run: |
           mkdir -p app/src/main/java/com/astit/durakfarm
 
@@ -84,8 +88,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="ASTIT DURAK FARM"
-                  android:allowBackup="false">
+                  android:label="ASTIT DURAK FARM">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -104,13 +107,11 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.graphics.Color;
-          import android.view.Gravity;
           import android.widget.*;
 
           public class MainActivity extends Activity {
 
               TextView status;
-              boolean running = false;
 
               @Override
               public void onCreate(Bundle b) {
@@ -119,7 +120,7 @@ jobs:
                   LinearLayout layout = new LinearLayout(this);
                   layout.setOrientation(1);
                   layout.setPadding(25, 40, 25, 25);
-                  layout.setBackgroundColor(Color.rgb(25,25,25));
+                  layout.setBackgroundColor(Color.rgb(35,35,35));
 
                   TextView title = new TextView(this);
                   title.setText("ASTIT DURAK FARM");
@@ -129,7 +130,7 @@ jobs:
                   status = new TextView(this);
                   status.setText("Мониторинг не подключён");
                   status.setTextSize(18);
-                  status.setTextColor(Color.LTGRAY);
+                  status.setTextColor(Color.WHITE);
 
                   Button start = new Button(this);
                   start.setText("START");
@@ -137,32 +138,13 @@ jobs:
                   Button stop = new Button(this);
                   stop.setText("STOP");
 
-                  start.setOnClickListener(v -> {
-                      running = true;
-                      status.setText("Статус: запущен");
-                  });
+                  start.setOnClickListener(v ->
+                      status.setText("Статус: запущен")
+                  );
 
-                  stop.setOnClickListener(v -> {
-                      running = false;
-                      status.setText("Статус: остановлен");
-                  });
+                  stop.setOnClickListener(v ->
+                      status.setText("Статус: остановлен")
+                  );
 
-                  layout.addView(title);
-                  layout.addView(status);
-                  layout.addView(start);
-                  layout.addView(stop);
-
-                  setContentView(layout);
-              }
-          }
-          EOF
-
-      - name: Build APK
-        run: gradle assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ASTIT-DURAK-FARM-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+                  layout
          
