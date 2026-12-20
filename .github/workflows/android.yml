@@ -28,8 +28,26 @@ jobs:
       - name: Setup Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          sdkmanager --licenses < /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager 2>/dev/null | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Searching Android SDK..."
+            find "$ANDROID_HOME" -name sdkmanager
+            exit 1
+          fi
+
+          echo "Found sdkmanager: $SDKMANAGER"
+
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Create Android project
         run: |
@@ -43,6 +61,7 @@ jobs:
                   gradlePluginPortal()
               }
           }
+
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -50,6 +69,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = "ASTIT"
           include ':app'
           EOF
@@ -89,13 +109,16 @@ jobs:
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:label="ASTIT DURAK FARM">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
               </application>
           </manifest>
@@ -119,7 +142,7 @@ jobs:
 
                   LinearLayout layout = new LinearLayout(this);
                   layout.setOrientation(1);
-                  layout.setPadding(25, 40, 25, 25);
+                  layout.setPadding(25,40,25,25);
                   layout.setBackgroundColor(Color.rgb(35,35,35));
 
                   TextView title = new TextView(this);
@@ -139,12 +162,28 @@ jobs:
                   stop.setText("STOP");
 
                   start.setOnClickListener(v ->
-                      status.setText("Статус: запущен")
-                  );
+                      status.setText("Статус: запущен"));
 
                   stop.setOnClickListener(v ->
-                      status.setText("Статус: остановлен")
-                  );
+                      status.setText("Статус: остановлен"));
 
-                  layout
+                  layout.addView(title);
+                  layout.addView(status);
+                  layout.addView(start);
+                  layout.addView(stop);
+
+                  setContentView(layout);
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTIT-DURAK-FARM-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
          
