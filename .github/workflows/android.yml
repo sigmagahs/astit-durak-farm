@@ -10,19 +10,120 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/astit/durakfarm
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ASTIT"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.astit.durakfarm'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.astit.durakfarm'
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 1
+                  versionName '0.2'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="ASTIT DURAK FARM">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/astit/durakfarm/MainActivity.java <<'EOF'
+          package com.astit.durakfarm;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(1);
+                  l.setPadding(30, 50, 30, 30);
+
+                  TextView title = new TextView(this);
+                  title.setText("ASTIT DURAK FARM v0.2");
+                  title.setTextSize(25);
+
+                  TextView info = new TextView(this);
+                  info.setText("Баланс: не подключён\nПрибыль: 0\nСтатус: готов");
+
+                  Button start = new Button(this);
+                  start.setText("START");
+                  start.setOnClickListener(v ->
+                      info.setText("Мониторинг пока не подключён"));
+
+                  Button stop = new Button(this);
+                  stop.setText("STOP");
+
+                  l.addView(title);
+                  l.addView(info);
+                  l.addView(start);
+                  l.addView(stop);
+
+                  setContentView(l);
+              }
+          }
+          EOF
 
       - name: Build APK
         run: gradle assembleDebug
